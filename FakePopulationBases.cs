@@ -28,6 +28,7 @@ namespace Oxide.Plugins
 
         private Configuration config;
 
+        // Paramètres du plugin sérialisés dans le fichier de config
         private class Configuration
         {
             [JsonProperty("Cleanup all fake bases on map wipe")]
@@ -123,12 +124,14 @@ namespace Oxide.Plugins
             };
         }
 
+        // Template CopyPaste avec son poids de tirage
         public class TemplateEntry
         {
             public string Name;
             public float Weight = 1.0f;
         }
 
+        // Entrée de butin : objet, quantité min/max et probabilité
         public class LootEntry
         {
             public string Shortname;
@@ -137,8 +140,10 @@ namespace Oxide.Plugins
             public float Chance = 1.0f;
         }
 
+        // Crée la configuration par défaut
         protected override void LoadDefaultConfig() { config = new Configuration(); }
 
+        // Charge la config, ou la régénère si elle est corrompue
         protected override void LoadConfig()
         {
             base.LoadConfig();
@@ -154,6 +159,7 @@ namespace Oxide.Plugins
             SaveConfig();
         }
 
+        // Écrit la configuration sur disque
         protected override void SaveConfig() => Config.WriteObject(config);
 
         #endregion
@@ -162,12 +168,14 @@ namespace Oxide.Plugins
 
         private StoredData storedData;
 
+        // Données persistées : IDs des entités des fausses bases
         private class StoredData
         {
             [JsonProperty("entityIds")]
             public List<ulong> EntityIds = new List<ulong>();
         }
 
+        // Charge le fichier de données (ou en crée un vide)
         private void LoadData()
         {
             try
@@ -180,6 +188,7 @@ namespace Oxide.Plugins
             }
         }
 
+        // Sauvegarde le fichier de données
         private void SaveData() => Interface.Oxide.DataFileSystem.WriteObject(Name, storedData);
 
         #endregion
@@ -189,12 +198,14 @@ namespace Oxide.Plugins
         private Timer lightingTimer;
         private bool _pendingWipeSpawn;
 
+        // Enregistre la permission et charge les données
         private void Init()
         {
             permission.RegisterPermission(PermAdmin, this);
             LoadData();
         }
 
+        // Au démarrage : vérifie CopyPaste, lance l'éclairage et le spawn de wipe en attente
         private void OnServerInitialized()
         {
             if (CopyPaste == null)
@@ -212,6 +223,7 @@ namespace Oxide.Plugins
             }
         }
 
+        // Au wipe : nettoie les anciennes bases et planifie le spawn automatique
         private void OnNewSave(string filename)
         {
             if (config.CleanupOnWipe)
@@ -224,6 +236,7 @@ namespace Oxide.Plugins
                 _pendingWipeSpawn = true;
         }
 
+        // À la décharge : arrête le timer et sauvegarde
         private void Unload()
         {
             lightingTimer?.Destroy();
@@ -234,15 +247,18 @@ namespace Oxide.Plugins
 
         #region Commands
 
+        // Commande chat /fakebase : base au point visé, ou sous-commandes cleanup/random/list/help
         [ChatCommand("fakebase")]
         private void CmdFakeBase(BasePlayer player, string command, string[] args)
         {
+            // Vérification des permissions
             if (!HasAdminPerm(player))
             {
                 SendReply(player, "<color=#ff5555>Permission refusée.</color>");
                 return;
             }
 
+            // Sous-commandes
             if (args.Length > 0)
             {
                 string sub = args[0].ToLowerInvariant();
@@ -283,6 +299,7 @@ namespace Oxide.Plugins
 
             if (!CheckCopyPaste(player)) return;
 
+            // Point visé par le joueur
             Vector3? target = GetLookPoint(player, config.MaxLookDistance);
             if (target == null)
             {
@@ -290,6 +307,7 @@ namespace Oxide.Plugins
                 return;
             }
 
+            // Orientation et validation de l'emplacement
             Quaternion baseRot = ComputeBaseRotation(player.eyes.HeadForward());
             if (!IsValidSpawnPoint(target.Value, baseRot, out string reason))
             {
@@ -304,6 +322,7 @@ namespace Oxide.Plugins
                 return;
             }
 
+            // Collage de la base
             float yaw = baseRot.eulerAngles.y;
             bool ok = PasteAndTrack(template, target.Value, yaw);
             if (ok)
@@ -312,6 +331,7 @@ namespace Oxide.Plugins
                 SendReply(player, $"<color=#ff5555>Échec — vérifie que oxide/data/copypaste/{template}.json existe.</color>");
         }
 
+        // Commande console : supprime toutes les fausses bases
         [ConsoleCommand("fakebase.cleanup")]
         private void CmdCleanupConsole(ConsoleSystem.Arg arg)
         {
@@ -321,6 +341,7 @@ namespace Oxide.Plugins
             arg.ReplyWith($"Removed {removed} fake base entities.");
         }
 
+        // Commande console : génère N bases aléatoires
         [ConsoleCommand("fakebase.random")]
         private void CmdRandomConsole(ConsoleSystem.Arg arg)
         {
@@ -336,12 +357,14 @@ namespace Oxide.Plugins
 
         #region Helpers
 
+        // Vérifie que le joueur est admin ou possède la permission
         private bool HasAdminPerm(BasePlayer player)
         {
             return player != null &&
                    (player.IsAdmin || permission.UserHasPermission(player.UserIDString, PermAdmin));
         }
 
+        // Vérifie que CopyPaste est chargé, sinon prévient le joueur
         private bool CheckCopyPaste(BasePlayer player)
         {
             if (CopyPaste != null) return true;
@@ -349,6 +372,7 @@ namespace Oxide.Plugins
             return false;
         }
 
+        // Retourne le point touché par le regard du joueur (ou null)
         private Vector3? GetLookPoint(BasePlayer player, float maxDistance)
         {
             if (Physics.Raycast(player.eyes.HeadRay(), out RaycastHit hit, maxDistance, RaycastMask))
@@ -356,11 +380,13 @@ namespace Oxide.Plugins
             return null;
         }
 
+        // Hauteur du terrain à une position donnée
         private float TerrainY(Vector3 pos)
         {
             return TerrainMeta.HeightMap?.GetHeight(pos) ?? pos.y;
         }
 
+        // Calcule une rotation alignée sur un multiple de 90° selon la direction donnée
         private Quaternion ComputeBaseRotation(Vector3 forward)
         {
             forward.y = 0f;
@@ -370,6 +396,7 @@ namespace Oxide.Plugins
             return Quaternion.Euler(0f, yaw, 0f);
         }
 
+        // Valide un emplacement : eau, topologie interdite et distance aux monuments
         private bool IsValidSpawnPoint(Vector3 center, Quaternion baseRot, out string reason)
         {
             reason = null;
@@ -392,6 +419,7 @@ namespace Oxide.Plugins
 
             foreach (var pt in samples)
             {
+                // Profondeur d'eau
                 if (config.MaxWaterDepth > 0f && TerrainMeta.WaterMap != null)
                 {
                     float waterY = TerrainMeta.WaterMap.GetHeight(pt);
@@ -403,6 +431,7 @@ namespace Oxide.Plugins
                     }
                 }
 
+                // Topologie interdite
                 if (config.BlockBadTopology && TerrainMeta.TopologyMap != null)
                 {
                     int topo = TerrainMeta.TopologyMap.GetTopology(pt);
@@ -414,6 +443,7 @@ namespace Oxide.Plugins
                 }
             }
 
+            // Distance minimale aux monuments
             if (config.MonumentBufferMeters > 0f && TerrainMeta.Path?.Monuments != null)
             {
                 foreach (var monument in TerrainMeta.Path.Monuments)
@@ -430,6 +460,7 @@ namespace Oxide.Plugins
             return true;
         }
 
+        // Choisit un template au hasard selon les poids
         private string PickTemplate()
         {
             if (config.Templates == null || config.Templates.Count == 0) return null;
@@ -457,10 +488,12 @@ namespace Oxide.Plugins
         private int _pendingPastes;
         private HashSet<string> _myTemplateNames;
 
+        // Déclenche un paste CopyPaste et suit son avancement ; false en cas d'échec
         private bool PasteAndTrack(string templateName, Vector3 position, float yawDegrees)
         {
             if (CopyPaste == null) return false;
 
+            // Options passées à CopyPaste
             var args = new string[]
             {
                 "autoheight",     "true",
@@ -472,6 +505,7 @@ namespace Oxide.Plugins
 
             _pendingPastes++;
 
+            // Appel à CopyPaste
             object result;
             try
             {
@@ -513,6 +547,7 @@ namespace Oxide.Plugins
             ProcessPastedEntities(pastedEntities);
         }
 
+        // Reconstruit l'index des noms de templates gérés par le plugin
         private void RebuildTemplateIndex()
         {
             _myTemplateNames = new HashSet<string>(
@@ -520,6 +555,7 @@ namespace Oxide.Plugins
                 StringComparer.OrdinalIgnoreCase);
         }
 
+        // Traite les entités collées : faux propriétaire, loot, lanternes, codes, et enregistrement des IDs
         private void ProcessPastedEntities(List<BaseEntity> entities)
         {
             // Pick one fake identity per pasted base so all "owner-visible" entities agree
@@ -562,6 +598,7 @@ namespace Oxide.Plugins
                 // Building blocks / decorations: clear ownership for normal decay
                 ent.OwnerID = 0UL;
 
+                // Caisses, lanternes, feux de camp et cadenas à code
                 if (config.StockBoxes && ent.ShortPrefabName == "woodbox_deployed" && ent is StorageContainer box && box.inventory != null)
                 {
                     StockContainer(box.inventory, config.BoxLoot);
@@ -585,12 +622,14 @@ namespace Oxide.Plugins
             SaveData();
         }
 
+        // Génère un faux SteamID d'apparence réaliste
         private ulong GenerateFakeSteamId()
         {
             // Looks like a real Steam community ID (76561197XXXXXXXXX range)
             return 76561198000000000UL + (ulong)UnityEngine.Random.Range(0, 200_000_000);
         }
 
+        // Choisit un faux pseudo dans la liste configurée
         private string PickFakeName()
         {
             if (config.FakeUsernames == null || config.FakeUsernames.Count == 0)
@@ -598,6 +637,7 @@ namespace Oxide.Plugins
             return config.FakeUsernames[UnityEngine.Random.Range(0, config.FakeUsernames.Count)];
         }
 
+        // Planifie les spawns de wipe, étalés dans le temps (ou d'un coup si désactivé)
         private void ScheduleStaggeredWipeSpawn()
         {
             int count = config.AutoSpawnOnWipeCount;
@@ -636,6 +676,7 @@ namespace Oxide.Plugins
             }
         }
 
+        // Spawne N bases à des positions aléatoires valides, une tentative après l'autre
         private void SpawnRandomBases(int count, BasePlayer notify)
         {
             if (TerrainMeta.Size.x <= 0f) return;
@@ -647,6 +688,7 @@ namespace Oxide.Plugins
 
             void TryNext()
             {
+                // Fin : quota atteint ou trop de tentatives
                 if (spawned >= count || attempts >= maxAttempts)
                 {
                     if (notify != null && notify.IsConnected)
@@ -657,6 +699,7 @@ namespace Oxide.Plugins
 
                 attempts++;
 
+                // Position et rotation aléatoires
                 Vector3 pos = new Vector3(
                     UnityEngine.Random.Range(-halfMap, halfMap),
                     0f,
@@ -667,6 +710,7 @@ namespace Oxide.Plugins
                 float yaw = UnityEngine.Random.Range(0, 4) * 90f;
                 Quaternion baseRot = Quaternion.Euler(0f, yaw, 0f);
 
+                // Emplacement invalide : on réessaie rapidement
                 if (!IsValidSpawnPoint(pos, baseRot, out _))
                 {
                     timer.Once(0.05f, TryNext);
@@ -687,6 +731,7 @@ namespace Oxide.Plugins
             TryNext();
         }
 
+        // Remplit un conteneur avec du butin tiré d'un pool selon les chances
         private void StockContainer(ItemContainer container, List<LootEntry> pool)
         {
             if (container == null || pool == null) return;
@@ -705,6 +750,7 @@ namespace Oxide.Plugins
             }
         }
 
+        // Ajoute du low grade fuel dans un four/lanterne
         private void AddFuelToOven(BaseEntity ent, int amount)
         {
             if (ent is not BaseOven oven || oven.inventory == null) return;
@@ -720,6 +766,7 @@ namespace Oxide.Plugins
 
         #region Cleanup
 
+        // Supprime toutes les entités suivies et vide la liste ; retourne le nombre supprimé
         private int CleanupAllBases(bool silent = false)
         {
             int removed = 0;
@@ -742,6 +789,7 @@ namespace Oxide.Plugins
 
         #region Night Lighting
 
+        // Allume les lanternes la nuit (avec du fuel) et les éteint le jour
         private void UpdateNightLighting()
         {
             if (TOD_Sky.Instance == null) return;
