@@ -231,6 +231,13 @@ namespace Oxide.Plugins
                 int removed = CleanupAllBases(silent: true);
                 Puts($"Wipe detected — {removed} stale fake base entities purged.");
             }
+            else if (storedData.EntityIds.Count > 0)
+            {
+                // Les IDs réseau repartent de zéro sur une nouvelle map : garder les anciens IDs ferait
+                // viser des entités de vrais joueurs (cleanup, éclairage). On oublie donc toujours la liste.
+                storedData.EntityIds.Clear();
+                SaveData();
+            }
 
             if (config.AutoSpawnOnWipe)
                 _pendingWipeSpawn = true;
